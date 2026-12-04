@@ -1,5 +1,7 @@
 import { getResources } from "@/services/resourceService";
-import ResourceCard from "@/components/ResourceCard";
+import ResourceFeed from "@/components/ResourceFeed";
+import Link from "next/link";
+import { ArrowRight, BookOpen, Upload } from "lucide-react";
 
 // Forces Next.js to fetch fresh database data on every request
 export const dynamic = "force-dynamic";
@@ -12,18 +14,31 @@ export default async function Home() {
   }
 
   return (
-    <main className="max-w-4xl mx-auto p-6">
-      <h1 className="text-3xl font-bold mb-6">Academic Resources</h1>
-
-      {!resources || resources.length === 0 ? (
-        <p className="text-gray-500">No resources Uploaded.</p>
-      ) : (
-        <div className="grid gap-4">
-          {resources.map((resource) => (
-            <ResourceCard key={resource.id} resource={resource} />
-          ))}
+    <main className="mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-12">
+      <section className="mb-9 rounded-2xl bg-navy-950 px-6 py-8 text-white sm:px-10 sm:py-10">
+        <div className="max-w-2xl">
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/20 px-3 py-1 text-xs font-medium text-white/85">
+            <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+            UNM student resource sharing
+          </div>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+            Learn better, together.
+          </h1>
+          <p className="mt-3 max-w-xl text-sm leading-6 text-white/75 sm:text-base">
+            Find useful study materials shared by the UNM community, or add a resource that helped you.
+          </p>
+          <Link
+            href="/upload"
+            className="mt-6 inline-flex items-center gap-2 rounded-md bg-white px-4 py-2.5 text-sm font-semibold text-navy-950 transition hover:bg-navy-50"
+          >
+            <Upload className="h-4 w-4" aria-hidden="true" />
+            Share a resource
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
         </div>
-      )}
+      </section>
+
+      <ResourceFeed initialResources={resources ?? []} />
     </main>
   );
 }

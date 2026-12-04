@@ -2,8 +2,9 @@
 
 import { useState, useEffect, FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { uploadResource } from "@/services/resourceService";
-import { getCurrentUser } from "@/services/authService";
+import Link from "next/link";
+import { getOrCreateCategory, uploadResource } from "@/services/resourceService";
+import { getOrCreateGuestUser } from "@/services/authService";
 import { supabase } from "@/lib/supabaseClient";
 import { Category } from "@/types";
 import { Loader2, CheckCircle2, UploadCloud } from "lucide-react";
@@ -13,9 +14,8 @@ export default function UploadPage() {
     const [file, setFile] = useState<File | null>(null);
     const [title, setTitle] = useState("");
     const [description, setDescription] = useState("");
-    const [categoryId, setCategoryId] = useState<number | "">("");
+    const [categoryName, setCategoryName] = useState("");
     const [categories, setCategories] = useState<Category[]>([]);
-    const [userId, setUserId] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
     const [statusMessage, setStatusMessage] = useState<string>("");
     const [isSuccess, setIsSuccess] = useState(false);
@@ -23,38 +23,22 @@ export default function UploadPage() {
 
     useEffect(() => {
         async function prepareUploadPage() {
-            const user = await getCurrentUser();
-
-
-        if (!user) {
-            router.push("/login");
-            return;
-        }
-
-        setUserId(user.id);
-
-        const { data, error } = await supabase.from("categories").select("*");
-        if (!error && data) setCategories(data);
+            const { data, error } = await supabase.from("categories").select("*");
+            if (error) {
+                setErrorMsg(`Could not load categories: ${error.message}`);
+                return;
+            }
+            if (data) setCategories(data);
         }
 
         prepareUploadPage();
-    }, [router]);
+    }, []);
 
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
 
-        let activeUserId = userId;
-
-
-        if (!activeUserId) {
-            const user = await getCurrentUser();
-            activeUserId = user?.id || null;
-        }
-
-        if (!file || !activeUserId || categoryId === "") {
-            setErrorMsg(
-                "Please select a valid file, category, and ensure you are logged in.",
-            );
+        if (!file || !categoryName.trim()) {
+            setErrorMsg("Please select a file and enter a category tag.");
             return;
         }
 
@@ -62,12 +46,34 @@ export default function UploadPage() {
         setIsSuccess(false);
         setErrorMsg(null);
 
+        const { data: user, error: authError } = await getOrCreateGuestUser();
+        if (authError || !user) {
+            setErrorMsg(
+                authError?.message ??
+                    "Could not start a guest session. Please try again.",
+            );
+            setLoading(false);
+            return;
+        }
+
+        const { data: category, error: categoryError } =
+            await getOrCreateCategory(categoryName);
+
+        if (categoryError || !category) {
+            setErrorMsg(
+                categoryError?.message ??
+                    "Could not save this category tag. Please try again.",
+            );
+            setLoading(false);
+            return;
+        }
+
         const { error } = await uploadResource({
             file,
             title,
             description,
-            categoryId: Number(categoryId),
-            userId: activeUserId,
+            categoryId: category.id,
+            userId: user.id,
             onStatusUpdate: (msg) => setStatusMessage(msg),
         });
 
@@ -84,27 +90,28 @@ export default function UploadPage() {
     };
 
     return (
-        <div className="relative max-w-xl mx-auto p-6 bg-white border rounded-lg shadow-sm mt-8">
+        <main className="mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-12">
+        <div className="relative mx-auto max-w-2xl rounded-2xl border border-navy-100 bg-white p-6 sm:p-9">
             {/* Real-Time Loading Screen Modal Overlay */}
             {loading && (
-                <div className="fixed inset-0 bg-gray-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                <div className="bg-white rounded-xl shadow-xl p-8 max-w-sm w-full text-center flex flex-col items-center animate-in fade-in zoom-in-95 duration-200">
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/70 p-4">
+                <div className="flex w-full max-w-sm flex-col items-center rounded-xl bg-white p-8 text-center shadow-xl">
                     {isSuccess ? (
                     <>
-                        <CheckCircle2 className="w-16 h-16 text-green-500 mb-4 animate-bounce" />
-                        <h3 className="text-xl font-bold text-gray-900">All Done!</h3>
-                        <p className="text-sm text-gray-500 mt-2">{statusMessage}</p>
+                        <CheckCircle2 className="mb-4 h-14 w-14 text-navy-800" />
+                        <h3 className="text-xl font-semibold text-navy-950">Upload complete</h3>
+                        <p className="mt-2 text-sm text-navy-800/70">{statusMessage}</p>
                     </>
                     ) : (
                     <>
                         <div className="relative mb-4 flex items-center justify-center">
-                        <Loader2 className="w-16 h-16 text-blue-600 animate-spin" />
-                        <UploadCloud className="w-7 h-7 text-blue-600 absolute" />
+                        <Loader2 className="h-14 w-14 animate-spin text-navy-800" />
+                        <UploadCloud className="absolute h-6 w-6 text-navy-800" />
                         </div>
-                        <h3   h3 className="text-lg font-semibold text-gray-900">
+                        <h3 className="text-lg font-semibold text-navy-950">
                             Uploading Resource
                         </h3>
-                        <p className="text-sm text-gray-500 mt-2 font-medium animate-pulse">
+                        <p className="mt-2 text-sm font-medium text-navy-800/70">
                         {statusMessage || "Preparing file..."}
                         </p>
                     </>
@@ -113,74 +120,84 @@ export default function UploadPage() {
                 </div>
             )}
 
-            <h1 className="text-2xl font-bold mb-4 text-gray-900">
-            Upload Academic Resource
-            </h1>
+            <Link href="/" className="text-sm font-medium text-navy-800 hover:text-navy-950">
+                ← Back to resources
+            </Link>
+            <div className="mb-6 mt-5">
+                <h1 className="text-2xl font-semibold tracking-tight text-navy-950">
+                    Upload a resource
+                </h1>
+                <p className="mt-1 text-sm text-navy-800/65">
+                    Share a study document with the UNM community.
+                </p>
+            </div>
 
             {errorMsg && (
-                <div className="p-3 mb-4 text-sm text-red-600 bg-red-50 border border-red-200 rounded">
+                <div role="alert" className="mb-5 rounded-md border border-navy-800/20 bg-navy-50 p-3 text-sm text-navy-950">
                 {errorMsg}
             </div>
             )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
-                <div>
-                <label className="block text-sm font-medium text-gray-700">
+                <div className="space-y-1.5">
+                <label className="block text-sm font-medium text-navy-950">
                     Document Title
                 </label>
                 <input
                     type="text"
                     required
                     placeholder="e.g., CS101 Final Reviewer"
-                    className="w-full p-2 border rounded mt-1 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    className="w-full rounded-md border border-navy-100 bg-white px-3 py-2.5 text-sm text-navy-950 placeholder:text-navy-800/45 focus:border-navy-800 focus:outline-none"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                 />
                 </div>
 
-                <div>
-                <label className="block text-sm font-medium text-gray-700">
-                    Category
+                <div className="space-y-1.5">
+                <label className="block text-sm font-medium text-navy-950">
+                    Category tag
                 </label>
-                <select
+                <input
+                    type="text"
                     required
-                    className="w-full p-2 border rounded mt-1 bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                    value={categoryId}
-                    onChange={(e) => {
-                    const val = e.target.value;
-                    setCategoryId(val === "" ? "" : Number(val));
-                    }}
-                >
-                    <option value="">Select a Category</option>
+                    list="category-suggestions"
+                    maxLength={80}
+                    placeholder="Type a subject, course, or department"
+                    className="w-full rounded-md border border-navy-100 bg-white px-3 py-2.5 text-sm text-navy-950 placeholder:text-navy-800/45 focus:border-navy-800 focus:outline-none"
+                    value={categoryName}
+                    onChange={(e) => setCategoryName(e.target.value)}
+                />
+                <datalist id="category-suggestions">
                     {categories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                        {cat.name}
-                    </option>
+                    <option key={cat.id} value={cat.name} />
                     ))}
-                </select>
+                </datalist>
+                <p className="text-xs leading-5 text-navy-800/60">
+                    Choose a suggestion or add your own, such as a subject, course, or department.
+                </p>
                 </div>
 
-                <div>
-                <label className="block text-sm font-medium text-gray-700">
+                <div className="space-y-1.5">
+                <label className="block text-sm font-medium text-navy-950">
                     Description
                 </label>
                 <textarea
                     rows={3}
                     placeholder="Brief details about this resource..."
-                    className="w-full p-2 border rounded mt-1 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    className="w-full resize-y rounded-md border border-navy-100 bg-white px-3 py-2.5 text-sm text-navy-950 placeholder:text-navy-800/45 focus:border-navy-800 focus:outline-none"
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                 />
                 </div>
 
-                <div>
-                <label className="block text-sm font-medium text-gray-700">
+                <div className="space-y-1.5">
+                <label className="block text-sm font-medium text-navy-950">
                     File (PDF, Doc, Image)
                 </label>
                 <input
                     type="file"
                     required
-                    className="w-full p-2 border rounded mt-1 file:mr-4 file:py-1 file:px-3 file:rounded file:border-0 file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+                    className="w-full rounded-md border border-navy-100 bg-white p-2 text-sm text-navy-800 file:mr-3 file:rounded file:border-0 file:bg-navy-50 file:px-3 file:py-1.5 file:font-medium file:text-navy-950 hover:file:bg-navy-100"
                     onChange={(e) => setFile(e.target.files?.[0] || null)}
                 />
                 </div>
@@ -188,11 +205,12 @@ export default function UploadPage() {
                 <button
                 type="submit"
                 disabled={loading}
-                className="w-full bg-blue-600 text-white py-2.5 rounded font-semibold hover:bg-blue-700 transition disabled:opacity-50"
+                className="w-full rounded-md bg-navy-950 py-3 text-sm font-semibold text-white transition hover:bg-navy-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                 Publish Resource
                 </button>
             </form>
             </div>
+            </main>
         );
 }

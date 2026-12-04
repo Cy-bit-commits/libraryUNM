@@ -11,31 +11,33 @@ export default function SearchBar({ onSearch }: SearchBarProps) {
     const [query, setQuery] = useState("");
 
     const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    onSearch(query);
+        e.preventDefault();
+        onSearch(query.trim());
     };
 
     return (
         <form
             onSubmit={handleSubmit}
-            className="flex gap-2 w-full max-w-xl mx-auto my-6"
+            role="search"
+            className="my-7 flex w-full max-w-2xl items-center rounded-lg border border-navy-100 bg-white p-1.5 shadow-sm transition focus-within:border-navy-800/50 focus-within:ring-2 focus-within:ring-navy-800/10"
         >
-            <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-            <input
-            type="text"
-            placeholder="Search resources by title..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-        </div>
-        <button
-            type="submit"
-            className="bg-blue-600 text-white px-5 py-2 rounded-lg font-medium hover:bg-blue-700 transition"
-        >
-            Search
-        </button>
+            <Search className="ml-2.5 h-4 w-4 shrink-0 text-navy-800/55" aria-hidden="true" />
+            <label className="min-w-0 flex-1">
+                <span className="sr-only">Search study materials</span>
+                <input
+                    type="search"
+                    placeholder="Search study materials..."
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    className="w-full border-0 bg-transparent px-3 py-2 text-sm text-navy-950 placeholder:text-navy-800/45 focus:outline-none"
+                />
+            </label>
+            <button
+                type="submit"
+                className="shrink-0 rounded-md bg-navy-950 px-4 py-2 text-sm font-medium text-white transition hover:bg-navy-800 focus-visible:outline-white"
+            >
+                Search
+            </button>
         </form>
     );
 }

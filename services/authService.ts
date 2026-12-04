@@ -76,3 +76,28 @@ export async function getCurrentUser(){
     }
     return {user, error: null};
 }
+
+export async function getOrCreateGuestUser() {
+    const {
+        data: { session },
+        error: sessionError,
+    } = await supabase.auth.getSession();
+
+    if (sessionError) {
+        console.error("Get session error:", sessionError.message);
+        return { data: null, error: sessionError };
+    }
+
+    if (session?.user) {
+        return { data: session.user, error: null };
+    }
+
+    const { data, error } = await supabase.auth.signInAnonymously();
+
+    if (error) {
+        console.error("Anonymous sign-in error:", error.message);
+        return { data: null, error };
+    }
+
+    return { data: data.user, error: null };
+}

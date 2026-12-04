@@ -1,25 +1,107 @@
 import { supabase } from '@/lib/supabaseClient';
-import { Resource } from '@/types';
+import { Category, Resource } from '@/types';
 // fetch all resources along with their associated
 //category meta data from the database and 
 //order them by creation date in descending order
 export async function getResources() {
     const { data, error } = await supabase
         .from('resources')
-        .select('*, categories(id, name, code ), profiles(id, full_name, email)').order('created_at', {ascending: false});
+        .select('*, categories(id, name, code)')
+        .order('created_at', {ascending: false});
 
     if (error){
         console.error('Error fetching resources:', error.message);
         return {data: null, error};
     }
+
     return {data: data as Resource[], error: null};
+}
+
+export async function getCategory(categoryId: number) {
+    const { data, error } = await supabase
+        .from('categories')
+        .select('*')
+        .eq('id', categoryId)
+        .maybeSingle();
+
+    if (error) {
+        console.error('Error fetching category:', error.message);
+        return { data: null, error };
+    }
+
+    return { data: data as Category | null, error: null };
+}
+
+export async function getOrCreateCategory(categoryName: string) {
+    const name = categoryName.trim().replace(/^#+/, '').replace(/\s+/g, ' ');
+
+    if (!name) {
+        return {
+            data: null,
+            error: new Error('Please enter a category tag.'),
+        };
+    }
+
+    const { data: categories, error: lookupError } = await supabase
+        .from('categories')
+        .select('id, name, code');
+
+    if (lookupError) {
+        console.error('Error checking category tags:', lookupError.message);
+        return { data: null, error: lookupError };
+    }
+
+    const existingCategory = (categories as Category[]).find(
+        (category) => category.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase(),
+    );
+
+    if (existingCategory) {
+        return { data: existingCategory, error: null };
+    }
+
+    const codeBase = name
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 24)
+        .toUpperCase() || 'TOPIC';
+    const code = `${codeBase}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+
+    const { data, error } = await supabase
+        .from('categories')
+        .insert({ name, code })
+        .select('id, name, code')
+        .single();
+
+    if (error) {
+        console.error('Error creating category tag:', error.message);
+        return { data: null, error };
+    }
+
+    return { data: data as Category, error: null };
+}
+
+export async function getResourcesByCategory(categoryId: number) {
+    const { data, error } = await supabase
+        .from('resources')
+        .select('*, categories(id, name, code)')
+        .eq('category_id', categoryId)
+        .order('created_at', { ascending: false });
+
+    if (error) {
+        console.error('Error fetching category resources:', error.message);
+        return { data: null, error };
+    }
+
+    return { data: data as Resource[], error: null };
 }
 // search resources by matcing keywoeds in the title(case insensitive)
 
 export async function searchResources(searchQuery: string){
     const { data, error} = await supabase
         .from('resources')
-        .select('*, categories(*)')
+        .select('*, categories(id, name, code)')
         .ilike('title', `%${searchQuery}%`)
         .order('created_at', {ascending: false});
 
@@ -111,4 +193,3 @@ export async function uploadResource({
 
 
 }
-

@@ -1,1 +1,29 @@
-@import "tailwindcss"
+@import "tailwindcss";
+
+@theme {
+  --color-navy-950: #0b1f3a;
+  --color-navy-900: #102a4c;
+  --color-navy-800: #183b63;
+  --color-navy-100: #e8eef5;
+  --color-navy-50: #f5f8fb;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-height: 100vh;
+  background: #f5f8fb;
+  color: #0b1f3a;
+}
+
+::selection {
+  background: #183b63;
+  color: #fff;
+}
+
+:focus-visible {
+  outline: 2px solid #183b63;
+  outline-offset: 2px;
+}

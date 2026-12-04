@@ -1,5 +1,54 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Quick demo without an account
+
+Visitors can browse resources without signing in. The upload page creates a Supabase
+anonymous session on the first upload; users do not need to register or enter credentials.
+The regular login and registration pages remain available.
+
+Configure the Supabase project used by this app before demoing:
+
+1. Enable anonymous sign-ins in **Authentication → Sign In / Providers**.
+2. Make the `academic-files` storage bucket public so its public download URLs can be read.
+3. If row-level security is enabled, add policies that let `anon` and `authenticated`
+   read categories and resources, let `authenticated` insert resources only when
+   `auth.uid() = user_id`, and let `authenticated` upload objects to `academic-files`.
+   Supabase anonymous sessions use the `authenticated` database role.
+
+For example, the following policies provide those demo permissions. Run them once in
+the Supabase SQL Editor; review them before using this public-upload setup beyond a demo.
+
+```sql
+create policy "Demo users can read categories"
+on public.categories for select
+to anon, authenticated
+using (true);
+
+create policy "Guest users can add category tags"
+on public.categories for insert
+to authenticated
+with check (true);
+
+create policy "Demo users can read resources"
+on public.resources for select
+to anon, authenticated
+using (true);
+
+create policy "Signed-in and guest users can add resources"
+on public.resources for insert
+to authenticated
+with check (auth.uid() = user_id);
+
+create policy "Signed-in and guest users can upload academic files"
+on storage.objects for insert
+to authenticated
+with check (bucket_id = 'academic-files');
+```
+
+The `resources.user_id` column must accept the ID of an anonymous Supabase Auth user.
+If it references `profiles`, ensure the project's profile-creation trigger also handles
+anonymous users.
+
 ## Getting Started
 
 First, run the development server:
