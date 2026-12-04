@@ -52,7 +52,7 @@ export default async function CategoryPage({
                     {category.name}
                 </h1>
                 <p className="mt-2 text-sm text-navy-800/65">
-                    Study resources shared in this category.
+                    Study resources tagged with #{category.name}.
                 </p>
             </header>
 

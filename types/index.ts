@@ -22,5 +22,9 @@ export interface Resource {
     created_at: string;
     // join relationshhips from database queries 
     categories?: Category;
+    resource_categories?: {
+        category_id: number;
+        category?: Category;
+    }[];
     profiles?: Profile;
 }

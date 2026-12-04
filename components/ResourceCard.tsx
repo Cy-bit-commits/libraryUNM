@@ -23,6 +23,15 @@ export default function ResourceCard({ resource }: ResourceCardProps) {
         fileExtension,
     );
     const canPreview = isPdf || isImage;
+    const categoryTags = [
+        ...(resource.categories ? [resource.categories] : []),
+        ...(resource.resource_categories ?? [])
+            .map((link) => link.category)
+            .filter((category): category is NonNullable<typeof category> => Boolean(category)),
+    ].filter(
+        (category, index, tags) =>
+            tags.findIndex((tag) => tag.id === category.id) === index,
+    );
 
     return (
         <article className="rounded-xl border border-navy-100 bg-white p-5 transition hover:border-navy-800/30 hover:shadow-md sm:p-6">
@@ -35,14 +44,6 @@ export default function ResourceCard({ resource }: ResourceCardProps) {
                         <h3 className="break-words text-lg font-semibold text-navy-950">
                             {resource.title}
                         </h3>
-                        {resource.categories?.name && (
-                            <Link
-                                href={`/category/${resource.category_id}`}
-                                className="mt-1 inline-block rounded-md bg-navy-50 px-2 py-1 text-xs font-medium text-navy-800 hover:bg-navy-100"
-                            >
-                                {resource.categories.name}
-                            </Link>
-                        )}
                     </div>
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-2">
@@ -67,6 +68,20 @@ export default function ResourceCard({ resource }: ResourceCardProps) {
                     </a>
                 </div>
             </div>
+
+            {categoryTags.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2" aria-label="Resource tags">
+                    {categoryTags.map((tag) => (
+                        <Link
+                            key={tag.id}
+                            href={`/category/${tag.id}`}
+                            className="rounded-md bg-navy-50 px-2.5 py-1 text-xs font-medium text-navy-800 transition hover:bg-navy-100"
+                        >
+                            #{tag.name}
+                        </Link>
+                    ))}
+                </div>
+            )}
 
             {resource.description && (
                 <p className="mt-4 line-clamp-2 text-sm leading-6 text-navy-800/75">

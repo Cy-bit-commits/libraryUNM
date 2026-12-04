@@ -1,12 +1,106 @@
 import { supabase } from '@/lib/supabaseClient';
 import { Category, Resource } from '@/types';
+
+type ResourceTagLink = {
+    resource_id: string;
+    category_id: number;
+};
+
+function isMissingResourceTagsTable(error: { code?: string; message: string }) {
+    return error.code === 'PGRST205' ||
+        error.code === '42P01' ||
+        error.message.includes("Could not find the table 'public.resource_categories'");
+}
+
+async function attachResourceTags(resources: Resource[]) {
+    if (resources.length === 0) {
+        return { data: resources, error: null };
+    }
+
+    const resourceIds = resources.map((resource) => resource.id);
+    const { data: links, error: linksError } = await supabase
+        .from('resource_categories')
+        .select('resource_id, category_id')
+        .in('resource_id', resourceIds);
+
+    let resourceTagLinks: ResourceTagLink[];
+    if (linksError) {
+        if (isMissingResourceTagsTable(linksError)) {
+            console.warn(
+                'Multi-tag support is not configured in Supabase yet. Showing each resource with its original category. Run the migration in README.md to enable multiple tags.',
+            );
+            resourceTagLinks = resources.map((resource) => ({
+                resource_id: resource.id,
+                category_id: resource.category_id,
+            }));
+        } else {
+            console.error('Error fetching resource tags:', linksError.message);
+            return { data: null, error: linksError };
+        }
+    } else {
+        resourceTagLinks = links as ResourceTagLink[];
+    }
+
+    const categoryIds = [...new Set([
+        ...resourceTagLinks.map((link) => link.category_id),
+        ...resources.map((resource) => resource.category_id),
+    ])];
+    const { data: categories, error: categoriesError } = categoryIds.length
+        ? await supabase
+            .from('categories')
+            .select('id, name, code')
+            .in('id', categoryIds)
+        : { data: [], error: null };
+
+    if (categoriesError) {
+        console.error('Error fetching resource tag names:', categoriesError.message);
+        return { data: null, error: categoriesError };
+    }
+
+    const categoryById = new Map(
+        (categories as Category[]).map((category) => [category.id, category]),
+    );
+    const tagsByResourceId = new Map<string, Resource['resource_categories']>();
+
+    for (const resource of resources) {
+        const resourceTags = tagsByResourceId.get(resource.id) ?? [];
+        if (!resourceTags.some((tag) => tag.category_id === resource.category_id)) {
+            resourceTags.push({
+                category_id: resource.category_id,
+                category: categoryById.get(resource.category_id),
+            });
+        }
+        tagsByResourceId.set(resource.id, resourceTags);
+    }
+
+    for (const link of resourceTagLinks) {
+        const resourceTags = tagsByResourceId.get(link.resource_id) ?? [];
+        if (!resourceTags.some((tag) => tag.category_id === link.category_id)) {
+            resourceTags.push({
+                category_id: link.category_id,
+                category: categoryById.get(link.category_id),
+            });
+        }
+        tagsByResourceId.set(link.resource_id, resourceTags);
+    }
+
+    return {
+        data: resources.map((resource) => ({
+            ...resource,
+            categories: categoryById.get(resource.category_id),
+            resource_categories: tagsByResourceId.get(resource.id) ?? [],
+        })),
+        error: null,
+    };
+}
+
 // fetch all resources along with their associated
 //category meta data from the database and 
 //order them by creation date in descending order
 export async function getResources() {
     const { data, error } = await supabase
         .from('resources')
-        .select('*, categories(id, name, code)')
+        .select('*')
         .order('created_at', {ascending: false});
 
     if (error){
@@ -14,7 +108,7 @@ export async function getResources() {
         return {data: null, error};
     }
 
-    return {data: data as Resource[], error: null};
+    return attachResourceTags(data as Resource[]);
 }
 
 export async function getCategory(categoryId: number) {
@@ -76,6 +170,14 @@ export async function getOrCreateCategory(categoryName: string) {
 
     if (error) {
         console.error('Error creating category tag:', error.message);
+        if (error.code === '42501') {
+            return {
+                data: null,
+                error: new Error(
+                    'Supabase blocked creating this tag. Enable anonymous sign-ins and run the "Guest users can add category tags" policy from README.md in the Supabase SQL Editor.',
+                ),
+            };
+        }
         return { data: null, error };
     }
 
@@ -83,10 +185,43 @@ export async function getOrCreateCategory(categoryName: string) {
 }
 
 export async function getResourcesByCategory(categoryId: number) {
+    const { data: links, error: linksError } = await supabase
+        .from('resource_categories')
+        .select('resource_id')
+        .eq('category_id', categoryId);
+
+    if (linksError) {
+        if (isMissingResourceTagsTable(linksError)) {
+            console.warn(
+                'Multi-tag support is not configured in Supabase yet. Showing resources with their original category. Run the migration in README.md to enable multiple tags.',
+            );
+            const { data, error } = await supabase
+                .from('resources')
+                .select('*')
+                .eq('category_id', categoryId)
+                .order('created_at', { ascending: false });
+
+            if (error) {
+                console.error('Error fetching category resources:', error.message);
+                return { data: null, error };
+            }
+
+            return attachResourceTags(data as Resource[]);
+        }
+
+        console.error('Error fetching category resource links:', linksError.message);
+        return { data: null, error: linksError };
+    }
+
+    const resourceIds = links.map((link) => link.resource_id);
+    if (resourceIds.length === 0) {
+        return { data: [] as Resource[], error: null };
+    }
+
     const { data, error } = await supabase
         .from('resources')
-        .select('*, categories(id, name, code)')
-        .eq('category_id', categoryId)
+        .select('*')
+        .in('id', resourceIds)
         .order('created_at', { ascending: false });
 
     if (error) {
@@ -94,14 +229,14 @@ export async function getResourcesByCategory(categoryId: number) {
         return { data: null, error };
     }
 
-    return { data: data as Resource[], error: null };
+    return attachResourceTags(data as Resource[]);
 }
 // search resources by matcing keywoeds in the title(case insensitive)
 
 export async function searchResources(searchQuery: string){
     const { data, error} = await supabase
         .from('resources')
-        .select('*, categories(id, name, code)')
+        .select('*')
         .ilike('title', `%${searchQuery}%`)
         .order('created_at', {ascending: false});
 
@@ -110,7 +245,7 @@ export async function searchResources(searchQuery: string){
             return {data:null ,error};
 
         }
-        return {data: data as Resource[], error: null};
+        return attachResourceTags(data as Resource[]);
         
 }
 // upload raw file to supabase storage bucket and store metadata record in database
@@ -120,17 +255,36 @@ export async function uploadResource({
     file,
     title,
     description,
-    categoryId,
+    categoryIds,
     userId,
     onStatusUpdate,
 }:{
     file: File;
     title: string;
     description: string;
-    categoryId: number;
+    categoryIds: number[];
     userId: string;
     onStatusUpdate?: (status: string) => void;
 }){
+    const { error: tagsTableError } = await supabase
+        .from('resource_categories')
+        .select('resource_id')
+        .limit(0);
+
+    if (tagsTableError && isMissingResourceTagsTable(tagsTableError)) {
+        return {
+            data: null,
+            error: new Error(
+                'Multi-tag support is not set up in Supabase yet. Run the "Enable multiple tags per resource" SQL migration from README.md, then try again.',
+            ),
+        };
+    }
+
+    if (tagsTableError) {
+        console.error('Error checking resource tag setup:', tagsTableError.message);
+        return { data: null, error: tagsTableError };
+    }
+
     const rawExt = file.name.split('.').pop() || 'file';
     const fileExt = rawExt.replace(/[^a-zA-Z0-9]/g, '').toLowerCase(); // sanitize the file extension
 
@@ -166,7 +320,7 @@ export async function uploadResource({
     const publicUrl = urlData.publicUrl;
 
     //save record matadata to the resource table
-    const {data , error: dbError} = await supabase
+    const {data: resources, error: dbError} = await supabase
         .from('resources')
         .insert([
             {
@@ -174,13 +328,14 @@ export async function uploadResource({
                 description,
                 file_url: publicUrl,
                 file_type: fileExt,
-                category_id: categoryId,
+                category_id: categoryIds[0],
                 user_id: userId,
 
 
             },
         ])
-        .select();
+        .select('id')
+        .single();
 
 
     if (dbError){
@@ -189,7 +344,21 @@ export async function uploadResource({
 
     }
 
-    return {data, error: null}
+    const { error: tagsError } = await supabase
+        .from('resource_categories')
+        .insert(
+            categoryIds.map((categoryId) => ({
+                resource_id: resources.id,
+                category_id: categoryId,
+            })),
+        );
+
+    if (tagsError) {
+        console.error('Resource tag association error:', tagsError.message);
+        return { data: null, error: tagsError };
+    }
+
+    return { data: resources, error: null }
 
 
 }

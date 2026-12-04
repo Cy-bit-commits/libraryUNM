@@ -7,7 +7,9 @@ import { getOrCreateCategory, uploadResource } from "@/services/resourceService"
 import { getOrCreateGuestUser } from "@/services/authService";
 import { supabase } from "@/lib/supabaseClient";
 import { Category } from "@/types";
-import { Loader2, CheckCircle2, UploadCloud } from "lucide-react";
+import { Loader2, CheckCircle2, UploadCloud, Plus, X } from "lucide-react";
+
+const MAX_TAGS = 5;
 
 export default function UploadPage() {
     const router = useRouter();
@@ -15,6 +17,7 @@ export default function UploadPage() {
     const [title, setTitle] = useState("");
     const [description, setDescription] = useState("");
     const [categoryName, setCategoryName] = useState("");
+    const [selectedTags, setSelectedTags] = useState<string[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
     const [loading, setLoading] = useState(false);
     const [statusMessage, setStatusMessage] = useState<string>("");
@@ -34,11 +37,30 @@ export default function UploadPage() {
         prepareUploadPage();
     }, []);
 
+    const addTag = () => {
+        const tag = categoryName.trim().replace(/^#+/, '').replace(/\s+/g, ' ');
+        if (!tag) return;
+
+        if (selectedTags.some((selected) => selected.toLocaleLowerCase() === tag.toLocaleLowerCase())) {
+            setCategoryName("");
+            return;
+        }
+
+        if (selectedTags.length >= MAX_TAGS) {
+            setErrorMsg(`You can add up to ${MAX_TAGS} tags per resource.`);
+            return;
+        }
+
+        setSelectedTags((currentTags) => [...currentTags, tag]);
+        setCategoryName("");
+        setErrorMsg(null);
+    };
+
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
 
-        if (!file || !categoryName.trim()) {
-            setErrorMsg("Please select a file and enter a category tag.");
+        if (!file || selectedTags.length === 0) {
+            setErrorMsg("Please select a file and add at least one category tag.");
             return;
         }
 
@@ -56,14 +78,16 @@ export default function UploadPage() {
             return;
         }
 
-        const { data: category, error: categoryError } =
-            await getOrCreateCategory(categoryName);
+        const categoryResults = await Promise.all(
+            selectedTags.map((tag) => getOrCreateCategory(tag)),
+        );
+        const categoryError = categoryResults.find((result) => result.error)?.error;
+        const categoryIds = categoryResults.flatMap((result) =>
+            result.data ? [result.data.id] : [],
+        );
 
-        if (categoryError || !category) {
-            setErrorMsg(
-                categoryError?.message ??
-                    "Could not save this category tag. Please try again.",
-            );
+        if (categoryError || categoryIds.length !== selectedTags.length) {
+            setErrorMsg(categoryError?.message ?? "Could not save all category tags. Please try again.");
             setLoading(false);
             return;
         }
@@ -72,7 +96,7 @@ export default function UploadPage() {
             file,
             title,
             description,
-            categoryId: category.id,
+            categoryIds,
             userId: user.id,
             onStatusUpdate: (msg) => setStatusMessage(msg),
         });
@@ -155,25 +179,60 @@ export default function UploadPage() {
 
                 <div className="space-y-1.5">
                 <label className="block text-sm font-medium text-navy-950">
-                    Category tag
+                    Category tags
                 </label>
-                <input
-                    type="text"
-                    required
-                    list="category-suggestions"
-                    maxLength={80}
-                    placeholder="Type a subject, course, or department"
-                    className="w-full rounded-md border border-navy-100 bg-white px-3 py-2.5 text-sm text-navy-950 placeholder:text-navy-800/45 focus:border-navy-800 focus:outline-none"
-                    value={categoryName}
-                    onChange={(e) => setCategoryName(e.target.value)}
-                />
+                <div className="flex gap-2">
+                    <input
+                        type="text"
+                        list="category-suggestions"
+                        maxLength={80}
+                        placeholder="Add a subject, course, or department"
+                        className="min-w-0 flex-1 rounded-md border border-navy-100 bg-white px-3 py-2.5 text-sm text-navy-950 placeholder:text-navy-800/45 focus:border-navy-800 focus:outline-none"
+                        value={categoryName}
+                        onChange={(e) => setCategoryName(e.target.value)}
+                        onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                                e.preventDefault();
+                                addTag();
+                            }
+                        }}
+                    />
+                    <button
+                        type="button"
+                        onClick={addTag}
+                        disabled={!categoryName.trim() || selectedTags.length >= MAX_TAGS}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-navy-950 px-3 py-2 text-sm font-medium text-white transition hover:bg-navy-800 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        <Plus className="h-4 w-4" aria-hidden="true" />
+                        Add
+                    </button>
+                </div>
                 <datalist id="category-suggestions">
                     {categories.map((cat) => (
                     <option key={cat.id} value={cat.name} />
                     ))}
                 </datalist>
+                {selectedTags.length > 0 && (
+                    <ul className="flex flex-wrap gap-2 pt-1" aria-label="Selected tags">
+                        {selectedTags.map((tag) => (
+                            <li key={tag}>
+                                <span className="inline-flex items-center gap-1 rounded-md bg-navy-50 py-1 pl-2.5 pr-1 text-xs font-medium text-navy-800">
+                                    #{tag}
+                                    <button
+                                        type="button"
+                                        aria-label={`Remove ${tag} tag`}
+                                        onClick={() => setSelectedTags((currentTags) => currentTags.filter((current) => current !== tag))}
+                                        className="rounded p-1 transition hover:bg-navy-100 hover:text-navy-950"
+                                    >
+                                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                                    </button>
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                )}
                 <p className="text-xs leading-5 text-navy-800/60">
-                    Choose a suggestion or add your own, such as a subject, course, or department.
+                    Choose a suggestion or add your own. Add up to {MAX_TAGS} tags.
                 </p>
                 </div>
 

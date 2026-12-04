@@ -45,6 +45,64 @@ to authenticated
 with check (bucket_id = 'academic-files');
 ```
 
+If category creation fails with a row-level security error, run this separately in the
+Supabase SQL Editor. Dropping the named policy first makes this safe to re-run:
+
+```sql
+drop policy if exists "Guest users can add category tags" on public.categories;
+
+create policy "Guest users can add category tags"
+on public.categories for insert
+to authenticated
+with check (true);
+```
+
+Also confirm **Authentication → Sign In / Providers → Anonymous Sign-Ins** is enabled.
+The app creates an anonymous Supabase session before inserting a new category.
+
+## Enable multiple tags per resource
+
+Run this migration once in the Supabase SQL Editor. It creates the many-to-many tag
+table, keeps the existing `resources.category_id` column intact, and copies each
+resource's current category into the new table.
+
+```sql
+create table if not exists public.resource_categories (
+  resource_id uuid not null references public.resources(id) on delete cascade,
+  category_id bigint not null references public.categories(id) on delete cascade,
+  primary key (resource_id, category_id)
+);
+
+insert into public.resource_categories (resource_id, category_id)
+select id, category_id
+from public.resources
+where category_id is not null
+on conflict do nothing;
+
+alter table public.resource_categories enable row level security;
+
+create policy "Anyone can read resource tags"
+on public.resource_categories for select
+to anon, authenticated
+using (true);
+
+create policy "Users can tag their own resources"
+on public.resource_categories for insert
+to authenticated
+with check (
+  exists (
+    select 1
+    from public.resources
+    where resources.id = resource_categories.resource_id
+      and resources.user_id = auth.uid()
+  )
+);
+```
+
+If the `resources.id` or `categories.id` columns in your project use different data
+types, adjust the corresponding foreign-key column types in the `create table` statement.
+Existing category suggestions remain available, and each upload can now have up to five tags.
+
 The `resources.user_id` column must accept the ID of an anonymous Supabase Auth user.
 If it references `profiles`, ensure the project's profile-creation trigger also handles
 anonymous users.
