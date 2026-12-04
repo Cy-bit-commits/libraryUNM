@@ -70,7 +70,7 @@ export default async function CategoryPage({
                     </Link>
                 </div>
             ) : (
-                <div className="grid gap-4">
+                <div className="grid grid-cols-2 items-stretch gap-x-4 gap-y-8 rounded-xl border border-navy-100 bg-white p-4 sm:grid-cols-3 sm:gap-x-6 sm:p-6 lg:grid-cols-4">
                     {resources.map((resource) => (
                         <ResourceCard key={resource.id} resource={resource} />
                     ))}

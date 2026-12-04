@@ -36,10 +36,10 @@ export default function ResourceFeed({ initialResources }: ResourceFeedProps) {
         <section aria-labelledby="resources-heading">
             <div className="mb-5">
                 <h2 id="resources-heading" className="text-xl font-semibold text-navy-950">
-                    Latest resources
+                    Community bookshelf
                 </h2>
                 <p className="mt-1 text-sm text-navy-800/65">
-                    Browse study materials shared by the community.
+                    Pick a book to preview or download a study resource.
                 </p>
             </div>
 
@@ -61,7 +61,7 @@ export default function ResourceFeed({ initialResources }: ResourceFeedProps) {
                     </p>
                 </div>
             ) : (
-                <div className="grid gap-4">
+                <div className="grid grid-cols-2 items-stretch gap-x-4 gap-y-8 rounded-xl border border-navy-100 bg-white p-4 sm:grid-cols-3 sm:gap-x-6 sm:p-6 lg:grid-cols-4">
                     {resources.map((resource) => (
                         <ResourceCard key={resource.id} resource={resource} />
                     ))}
